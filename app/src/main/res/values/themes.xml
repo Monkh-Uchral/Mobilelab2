@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.TaskScheduler" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/primary_pink</item>
+        <item name="colorPrimaryVariant">@color/primary_orange</item>
+        <item name="android:windowBackground">@color/background_cream</item>
+    </style>
+</resources>

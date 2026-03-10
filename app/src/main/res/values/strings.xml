@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Task Scheduler</string>
+    <string name="welcome_title">WELCOME TO\nTASK SCHEDULER</string>
+    <string name="welcome_subtitle">Releases time for great affairs</string>
+    <string name="get_started">GET STARTED</string>
+    <string name="projects">Projects</string>
+    <string name="ongoing_tasks">Ongoing Task</string>
+    <string name="create_task">CREATE TASK</string>
+    <string name="see_more">See more</string>
+    <string name="category_work">Work</string>
+    <string name="category_personal">Life</string>
+    <string name="category_study">Study</string>
+</resources>
