@@ -82,11 +82,11 @@ class HomeFragment : Fragment() {
     private fun setupTasksRecycler() {
         taskAdapter = TaskAdapter(
             emptyList(),
-            onChecked = { task, checked ->
+            onTaskChecked = { task, checked ->
                 dbHelper.updateTaskCompleted(task.id, checked)
                 loadData()
             },
-            onDelete = { task -> showDeleteTaskDialog(task) }
+            onTaskDeleted = { task -> showDeleteTaskDialog(task) }
         )
         binding.rvOngoingTasks.apply {
             layoutManager = LinearLayoutManager(context)
@@ -101,7 +101,7 @@ class HomeFragment : Fragment() {
 
     private fun showDeleteTaskDialog(task: Task) {
         AlertDialog.Builder(requireContext())
-            .setTitle("🗑 Даалгавар устгах")
+            .setTitle("Даалгавар устгах")
             .setMessage("\"${task.title}\"\nустгах уу? Энэ үйлдлийг буцааж болохгүй.")
             .setPositiveButton("Устгах") { _, _ ->
                 dbHelper.deleteTask(task.id)
@@ -114,7 +114,7 @@ class HomeFragment : Fragment() {
 
     private fun showDeleteProjectDialog(project: Project) {
         AlertDialog.Builder(requireContext())
-            .setTitle("🗑Төсөл устгах")
+            .setTitle("Төсөл устгах")
             .setMessage("\"${project.title}\"\nтөслийг устгах уу?")
             .setPositiveButton("Устгах") { _, _ ->
                 dbHelper.deleteProject(project.id)

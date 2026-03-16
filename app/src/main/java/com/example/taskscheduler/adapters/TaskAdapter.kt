@@ -4,63 +4,83 @@ import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.example.taskscheduler.R
 import com.example.taskscheduler.database.Task
-import android.widget.ImageButton
+import com.example.taskscheduler.databinding.ItemTaskBinding
+import java.text.SimpleDateFormat
+import java.util.*
+import java.util.concurrent.TimeUnit
 
 class TaskAdapter(
     private var tasks: List<Task>,
-    private val onChecked: (Task, Boolean) -> Unit,
-    private val onDelete: (Task) -> Unit
+    private val onTaskChecked: (Task, Boolean) -> Unit,
+    private val onTaskDeleted: (Task) -> Unit
 ) : RecyclerView.Adapter<TaskAdapter.TaskViewHolder>() {
 
-    inner class TaskViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val tvTitle: TextView = view.findViewById(R.id.tvTaskTitle)
-        val tvDate: TextView = view.findViewById(R.id.tvTaskDate)
-        val tvTime: TextView = view.findViewById(R.id.tvTaskTime)
-        val tvCategory: TextView = view.findViewById(R.id.tvTaskCategory)
-        val cbComplete: CheckBox = view.findViewById(R.id.cbTaskComplete)
-        val indicatorDot: View = view.findViewById(R.id.viewDot)
-        val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteTask)
-    }
+    inner class TaskViewHolder(val binding: ItemTaskBinding) :
+        RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TaskViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_task, parent, false)
-        return TaskViewHolder(view)
+        val binding = ItemTaskBinding.inflate(
+            LayoutInflater.from(parent.context), parent, false
+        )
+        return TaskViewHolder(binding)
     }
 
     override fun onBindViewHolder(holder: TaskViewHolder, position: Int) {
         val task = tasks[position]
-        holder.tvTitle.text = task.title
-        holder.tvDate.text = task.date
-        holder.tvTime.text = "${task.startTime} - ${task.endTime}"
-        holder.tvCategory.text = task.category
-        holder.cbComplete.isChecked = task.isCompleted
-        holder.btnDelete.setOnClickListener {
-            onDelete(task)
+        with(holder.binding) {
+            tvTaskTitle.text = task.title
+            tvTaskDate.text = task.date
+            tvTaskTime.text = "${task.startTime} - ${task.endTime}"
+            tvTaskCategory.text = task.category
+
+            // Category badge color
+            val categoryColor = when (task.category) {
+                "Work" -> "#E8536A"
+                "Life" -> "#FFA726"
+                "Study" -> "#66BB6A"
+                else -> "#9E9E9E"
+            }
+            tvTaskCategory.setBackgroundColor(Color.parseColor(categoryColor))
+            viewPriorityBar.setBackgroundColor(Color.parseColor(categoryColor))
+
+            // Time remaining calculation
+            calculateTimeRemaining(task, holder)
+
+            cbTaskComplete.isChecked = task.isCompleted
+            cbTaskComplete.setOnCheckedChangeListener { _, isChecked ->
+                onTaskChecked(task, isChecked)
+            }
+
+            btnDeleteTask.setOnClickListener {
+                onTaskDeleted(task)
+            }
         }
+    }
 
-        val color = when (task.category) {
-            "Work" -> Color.parseColor("#E8536A")
-            "Life" -> Color.parseColor("#F5A623")
-            "Study" -> Color.parseColor("#4A90D9")
-            else -> Color.parseColor("#9E9E9E")
-        }
-        holder.indicatorDot.setBackgroundColor(color)
-        holder.tvCategory.setTextColor(color)
+    private fun calculateTimeRemaining(task: Task, holder: TaskViewHolder) {
+        try {
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            val taskDateTime = dateFormat.parse("${task.date} ${task.endTime}")
+            val currentTime = Date()
 
-        holder.cbComplete.setOnCheckedChangeListener { _, isChecked ->
-            onChecked(task, isChecked)
-        }
+            if (taskDateTime != null && taskDateTime.after(currentTime)) {
+                val diff = taskDateTime.time - currentTime.time
+                val hours = TimeUnit.MILLISECONDS.toHours(diff)
+                val minutes = TimeUnit.MILLISECONDS.toMinutes(diff) % 60
 
-
-        holder.itemView.setOnLongClickListener {
-            onDelete(task)
-            true
+                holder.binding.layoutTimeRemaining.visibility = View.VISIBLE
+                holder.binding.tvTimeRemaining.text = when {
+                    hours > 24 -> "Due in ${hours / 24} days"
+                    hours > 0 -> "Due in ${hours}h ${minutes}m"
+                    else -> "Due in ${minutes}m"
+                }
+            } else {
+                holder.binding.layoutTimeRemaining.visibility = View.GONE
+            }
+        } catch (e: Exception) {
+            holder.binding.layoutTimeRemaining.visibility = View.GONE
         }
     }
 

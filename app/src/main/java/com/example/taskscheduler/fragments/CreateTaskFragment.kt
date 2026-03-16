@@ -1,11 +1,15 @@
 package com.example.taskscheduler.fragments
 
 import android.app.*
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.*
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.example.taskscheduler.database.DatabaseHelper
 import com.example.taskscheduler.database.Project
@@ -26,6 +30,15 @@ class CreateTaskFragment : Fragment() {
     private var selectedProjectId = -1
     private var projectList = listOf<Project>()
 
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            Toast.makeText(context, "Мэдэгдэл зөвшөөрөгдлөө", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Мэдэгдэл илгээх эрхгүй байна", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -38,11 +51,24 @@ class CreateTaskFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         dbHelper = DatabaseHelper(requireContext())
 
+        checkNotificationPermission()
         setupCategoryButtons()
         setupDateTimePickers()
         setupProjectSpinner()
         setupCreateButton()
         setupBackButton()
+    }
+
+    private fun checkNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    requireContext(),
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     private fun setupCategoryButtons() {
@@ -95,7 +121,6 @@ class CreateTaskFragment : Fragment() {
     private fun setupProjectSpinner() {
         projectList = dbHelper.getAllProjects()
 
-        // "Байхгүй" гэсэн сонголт эхэнд нэмнэ
         val spinnerItems = mutableListOf("— Project сонгохгүй —")
         spinnerItems.addAll(projectList.map { it.title })
 
@@ -113,7 +138,6 @@ class CreateTaskFragment : Fragment() {
                     parent: AdapterView<*>, view: View?,
                     position: Int, id: Long
                 ) {
-                    // 0-р байрлал = "сонгохгүй", 1-ээс эхлэн project
                     selectedProjectId = if (position == 0) -1
                     else projectList[position - 1].id
                 }
@@ -150,8 +174,15 @@ class CreateTaskFragment : Fragment() {
 
             val id = dbHelper.insertTask(task)
 
-            if (binding.switchRemind.isChecked && selectedStartTime.isNotEmpty()) {
-                scheduleNotification(task, id.toInt())
+            if (binding.switchRemind.isChecked) {
+                // Эхлэх үед мэдэгдэх
+                if (selectedStartTime.isNotEmpty()) {
+                    scheduleNotification(task, id.toInt(), true)
+                }
+                // Дуусах үед мэдэгдэх
+                if (selectedEndTime.isNotEmpty()) {
+                    scheduleNotification(task, id.toInt() + 10000, false)
+                }
             }
 
             Toast.makeText(context, "Даалгавар үүслээ!", Toast.LENGTH_SHORT).show()
@@ -159,10 +190,9 @@ class CreateTaskFragment : Fragment() {
         }
     }
 
-    private fun scheduleNotification(task: Task, taskId: Int) {
-        val alarmManager = requireContext().getSystemService(AlarmManager::class.java)
+    private fun scheduleNotification(task: Task, reqCode: Int, isStartTime: Boolean) {
+        val alarmManager = requireContext().getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        // Check for exact alarm permission for Android 12+ (API 31+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (!alarmManager.canScheduleExactAlarms()) {
                 val intent = Intent().apply {
@@ -173,25 +203,41 @@ class CreateTaskFragment : Fragment() {
             }
         }
 
+        val timeString = if (isStartTime) task.startTime else task.endTime
+        val title = if (isStartTime) "⏰ Task эхэллээ!" else "🏁 Task дууслаа!"
+        val content = if (isStartTime) "Таны \"${task.title}\" даалгавар эхэлж байна." 
+                      else "Таны \"${task.title}\" даалгаврын хугацаа дууслаа."
+
         val intent = Intent(requireContext(), NotificationReceiver::class.java).apply {
-            putExtra("task_title", task.title)
-            putExtra("task_time", task.startTime)
-            putExtra("notif_id", taskId)
+            putExtra("notif_title", title)
+            putExtra("notif_content", content)
+            putExtra("notif_id", reqCode)
         }
         val pendingIntent = PendingIntent.getBroadcast(
-            requireContext(), taskId, intent,
+            requireContext(), reqCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         try {
-            val parts = task.date.split("-")
-            val timeParts = task.startTime.split(":")
+            val dateParts = task.date.split("-")
+            val timeParts = timeString.split(":")
             val cal = Calendar.getInstance().apply {
-                set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt(),
-                    timeParts[0].toInt(), timeParts[1].toInt(), 0)
+                set(Calendar.YEAR, dateParts[0].toInt())
+                set(Calendar.MONTH, dateParts[1].toInt() - 1)
+                set(Calendar.DAY_OF_MONTH, dateParts[2].toInt())
+                set(Calendar.HOUR_OF_DAY, timeParts[0].toInt())
+                set(Calendar.MINUTE, timeParts[1].toInt())
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
             }
 
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pendingIntent)
+            if (cal.timeInMillis > System.currentTimeMillis()) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    cal.timeInMillis,
+                    pendingIntent
+                )
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }

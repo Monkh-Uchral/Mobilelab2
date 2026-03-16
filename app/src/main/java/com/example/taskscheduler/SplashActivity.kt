@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.view.animation.AnimationUtils
 import androidx.appcompat.app.AppCompatActivity
 import com.example.taskscheduler.databinding.ActivitySplashBinding
-import com.example.taskscheduler.notification.NotificationHelper
+import com.example.taskscheduler.notification.NotificationReceiver
 
 class SplashActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySplashBinding
@@ -15,7 +15,7 @@ class SplashActivity : AppCompatActivity() {
         binding = ActivitySplashBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        NotificationHelper.createNotificationChannel(this)
+        NotificationReceiver.createNotificationChannel(this)
 
         val fadeIn = AnimationUtils.loadAnimation(this, android.R.anim.fade_in)
         binding.tvWelcomeTitle.startAnimation(fadeIn)
